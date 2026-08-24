@@ -76,8 +76,6 @@ python evaluate.py results
 # Decompose from a chosen label source (gt | results | a results dir)
 python task_generator.py test_data/script_t1_01.py --labels gt
 
-# Script -> stage-segmented notebook (for CellFlow visualization)
-python to_notebook.py test_data/script_t1_01.py
 ```
 
 Plain `--all` is extraction-only (benchmark-friendly); add `--decompose` for the full
@@ -161,7 +159,6 @@ not random failure.
 | `prompts.py` | stage definitions + chunk-labeling prompt |
 | `task_generator.py` | labeled script → per-task folders + `dependency.py` + `run.py` (verified) |
 | `evaluate.py` | scores results against ground truth (per line × stage, per-stage F1) |
-| `to_notebook.py` | script → stage-segmented `.ipynb` |
 | `ground_truth.json` | human stage labels + metadata for the corpus |
 | `LABELING_RULES.md` | the numbered annotator guide (+ printable .docx/.pdf) |
 | `test_data/` | the corpus |
