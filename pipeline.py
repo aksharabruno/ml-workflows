@@ -30,6 +30,7 @@ from llm_labeller import label_chunks
 import task_generator
 
 RESULTS_DIR = _REPO_ROOT / "results"
+DATA_DIR = _REPO_ROOT / "data"
 
 
 def run(input_path: Path, quiet: bool = False, decompose: bool = False):
@@ -84,8 +85,8 @@ def run(input_path: Path, quiet: bool = False, decompose: bool = False):
 
 def corpus_files():
     """Files with a ground_truth.json entry (R30: GT written before we run)."""
-    gt = json.loads((_REPO_ROOT / "ground_truth.json").read_text())
-    test_dir = _REPO_ROOT / "test_data"
+    gt = json.loads((DATA_DIR / "ground_truth.json").read_text())
+    test_dir = DATA_DIR / "test_data"
     for entry in gt:
         name = entry.get("file_name")
         if not name:

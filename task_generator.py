@@ -24,6 +24,7 @@ import textwrap
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent
+DATA_DIR = REPO / "data"
 BUILTINS = set(dir(builtins))
 ENV = "environment_configuration"
 PS = "program_structure"
@@ -33,7 +34,7 @@ PS = "program_structure"
 
 def load_blocks(script: Path, mode: str):
     if mode == "gt":
-        gt = json.loads((REPO / "ground_truth.json").read_text())
+        gt = json.loads((DATA_DIR / "ground_truth.json").read_text())
         entry = next(e for e in gt if e["file_name"] == script.name)
         blocks = []
         for k, stage in entry["stage_labels"].items():

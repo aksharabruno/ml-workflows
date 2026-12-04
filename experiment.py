@@ -30,6 +30,7 @@ from pipeline import corpus_files, run
 from evaluate import is_glue, expand_gt, expand_pred, coarse_problem
 
 REPO = Path(__file__).resolve().parent
+DATA_DIR = REPO / "data"
 STAGES = ["environment_configuration", "data_preparation", "feature_engineering",
           "model_generation", "model_evaluation", "program_structure"]
 ABBR = {"environment_configuration": "env", "data_preparation": "dp",
@@ -130,11 +131,11 @@ def print_confusion(confusion_total, n_runs):
 
 
 def main(n_runs: int, score_only: bool = False):
-    gt = json.loads((REPO / "ground_truth.json").read_text())
+    gt = json.loads((DATA_DIR / "ground_truth.json").read_text())
     entries = [e for e in gt if e.get("file_type") == "script"
                and (e.get("stage_labels") or not e.get("is_ml_training_workflow", True))]
-    sources = {e["file_name"]: (REPO / "test_data" / e["file_name"]).read_text(encoding="utf-8").splitlines()
-               for e in entries if (REPO / "test_data" / e["file_name"]).exists()}
+    sources = {e["file_name"]: (DATA_DIR / "test_data" / e["file_name"]).read_text(encoding="utf-8").splitlines()
+               for e in entries if (DATA_DIR / "test_data" / e["file_name"]).exists()}
     files = list(corpus_files())
 
     mode = "score-only (no API calls)" if score_only else \

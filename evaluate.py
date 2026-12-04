@@ -18,9 +18,10 @@ from collections import defaultdict
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent
-GROUND_TRUTH_PATH = REPO_ROOT / "ground_truth.json"
-RESULTS_DIR = REPO_ROOT / "ast_after_llm" / "results"  # range-mode default
-TEST_DATA_DIR = REPO_ROOT / "test_data"
+DATA_DIR = REPO_ROOT / "data"
+GROUND_TRUTH_PATH = DATA_DIR / "ground_truth.json"
+RESULTS_DIR = REPO_ROOT / "results"  
+TEST_DATA_DIR = DATA_DIR / "test_data"
 
 
 def is_glue(line: str) -> bool:
