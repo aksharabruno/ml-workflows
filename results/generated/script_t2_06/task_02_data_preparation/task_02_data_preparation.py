@@ -2,6 +2,8 @@ from dependency import *  # noqa: F401,F403
 
 
 def data_preparation_2(transform):
+    print(f"Using device: {device}")
+
     # Create TRAIN dataset
     dataset_train = AnimalDataset(
         root=DATASET_PATH,

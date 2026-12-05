@@ -6,3 +6,6 @@ import torch.nn as nn
 import warnings
 warnings.filterwarnings("ignore")
 
+input_dim = 1
+output_dim = 1
+

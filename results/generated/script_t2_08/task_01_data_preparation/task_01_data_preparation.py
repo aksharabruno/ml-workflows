@@ -2,6 +2,8 @@ from dependency import *  # noqa: F401,F403
 
 
 def data_preparation_1():
+    print(f"Using device: {device}")
+
     # -----------------------------------------------------------------------------
     # 2. AUTO-DETECT DATASET LOCATION
     # -----------------------------------------------------------------------------
@@ -92,6 +94,4 @@ def data_preparation_1():
     plt.tight_layout()
     plt.savefig("fig1_class_distribution.png", dpi=150, bbox_inches="tight")
     plt.close()
-    print("  Saved fig1_class_distribution.png")
-
     return class_names, test_loader, train_loader, val_loader

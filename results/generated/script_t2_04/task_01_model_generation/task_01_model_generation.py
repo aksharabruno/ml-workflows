@@ -2,9 +2,6 @@ from dependency import *  # noqa: F401,F403
 
 
 def model_generation_1():
-    input_dim = 1
-    output_dim = 1
-
     # create class
     class LinearRegression(nn.Module):
         def __init__(self,input_size,output_size):
@@ -16,7 +13,6 @@ def model_generation_1():
         def forward(self,x):
             return self.linear(x)
 
-        # define model
     model = LinearRegression(input_dim,output_dim) # input and output size are 1
 
     # MSE

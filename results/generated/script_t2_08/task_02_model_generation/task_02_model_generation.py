@@ -2,6 +2,8 @@ from dependency import *  # noqa: F401,F403
 
 
 def model_generation_2(class_names, train_loader, val_loader):
+    print("  Saved fig1_class_distribution.png")
+
     # -----------------------------------------------------------------------------
     # 4. MODEL DEFINITION
     # -----------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 """
 Evaluate pipeline results against ground_truth.json.
 
-Reads results/<stem>_result.json for each script entry in the ground truth.
+Reads results/stage_results/<stem>_result.json for each script entry in the ground truth.
 
 Stage scoring unit: line × stage.
   - Only lines covered by a ground-truth range are scored (predictions are
@@ -19,8 +19,9 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent
 DATA_DIR = REPO_ROOT / "data"
+RESULTS_ROOT = REPO_ROOT / "results"
 GROUND_TRUTH_PATH = DATA_DIR / "ground_truth.json"
-RESULTS_DIR = REPO_ROOT / "results"  
+RESULTS_DIR = RESULTS_ROOT / "stage_results"
 TEST_DATA_DIR = DATA_DIR / "test_data"
 
 

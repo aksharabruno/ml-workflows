@@ -51,6 +51,16 @@
     {
       "stage": "model_generation",
       "start": 63,
+      "end": 109
+    },
+    {
+      "stage": "data_preparation",
+      "start": 110,
+      "end": 115
+    },
+    {
+      "stage": "model_generation",
+      "start": 116,
       "end": 145
     },
     {

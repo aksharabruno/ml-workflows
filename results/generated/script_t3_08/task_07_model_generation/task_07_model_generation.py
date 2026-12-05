@@ -1,19 +1,7 @@
 from dependency import *  # noqa: F401,F403
 
 
-def model_evaluation_6(X_test, label_encoder, model, y_test):
-    # Evaluate
-
-
-    score = evaluate(
-        args.model,
-        model,
-        X_test,
-        y_test
-    )
-
-
-
+def model_generation_7(label_encoder, model):
     # Save model
 
 
@@ -34,6 +22,3 @@ def model_evaluation_6(X_test, label_encoder, model, y_test):
         "models/label_encoder.pkl"
     )
 
-    print("\nTraining completed.")
-    print("Model saved to:", model_path)
-    print("Accuracy:", score)

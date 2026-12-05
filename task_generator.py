@@ -13,7 +13,7 @@ with derived signatures + run.py threading variables -> Tier-1 verification
 (parse, name closure, round-trip).
 
 Usage: python task_generator.py <script> [--labels gt|results]
-Output: generated/<stem>/ (one task_NN_<stage>/ folder per task + dependency.py + run.py)
+Output: results/generated/<stem>/ (one task_NN_<stage>/ folder per task + dependency.py + run.py)
 """
 
 import ast
@@ -25,6 +25,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent
 DATA_DIR = REPO / "data"
+RESULTS_ROOT = REPO / "results"
+STAGE_RESULTS_DIR = RESULTS_ROOT / "stage_results"
 BUILTINS = set(dir(builtins))
 ENV = "environment_configuration"
 PS = "program_structure"
@@ -41,10 +43,14 @@ def load_blocks(script: Path, mode: str):
             p = k.split("-")
             blocks.append({"stage": stage, "start": int(p[0]), "end": int(p[-1])})
     else:
-        # "results" is the current pipeline's output dir; any other value is
-        # treated as a path (e.g. "experiment_results/run1").
-        mode_dirs = {"results": "results"}
-        result_dir = REPO / mode_dirs.get(mode, mode)
+        # "results" means the pipeline's default stage-results dir; any other
+        # value is treated as a path (absolute, or relative to the repo root,
+        # e.g. "results/experiment_results/run1").
+        if mode == "results":
+            result_dir = STAGE_RESULTS_DIR
+        else:
+            p = Path(mode)
+            result_dir = p if p.is_absolute() else REPO / p
         result = json.loads((result_dir / f"{script.stem}_result.json").read_text())
         blocks = [dict(s) for s in result["stages"]]
     return sorted(blocks, key=lambda b: b["start"])
@@ -207,7 +213,7 @@ def generate(script: Path, mode: str):
         produced_before |= bound
 
     # ---- write files ----
-    out = REPO / "generated" / script.stem
+    out = RESULTS_ROOT / "generated" / script.stem
     out.mkdir(parents=True, exist_ok=True)
     (out / "dependency.py").write_text(
         "\n\n".join(dep_parts) + "\n", encoding="utf-8")

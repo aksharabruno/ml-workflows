@@ -2,12 +2,12 @@
 report per-stage precision/recall/F1 as mean +/- sd (the citable protocol for the
 Evaluation chapter), plus an aggregate confusion matrix for error analysis.
 
-Each run writes to its own experiment_results/run<i>/ directory (so runs don't
+Each run writes to its own results/experiment_results/run<i>/ directory (so runs don't
 overwrite each other); every run is scored against ground_truth.json line by line
 (glue-masked, negatives excluded from stage scoring), and the per-stage P/R/F1,
 micro F1, ml_problem accuracy and workflow-detection accuracy are aggregated across
 runs. A confusion matrix (GT stage x predicted stage, summed over runs) shows where
-mislabels go. Results are also written to experiment_results/summary.json.
+mislabels go. Results are also written to results/experiment_results/summary.json.
 
 Usage:
   python experiment.py               # N=5 (default): run the LLM + score
@@ -31,6 +31,7 @@ from evaluate import is_glue, expand_gt, expand_pred, coarse_problem
 
 REPO = Path(__file__).resolve().parent
 DATA_DIR = REPO / "data"
+RESULTS_ROOT = REPO / "results"
 STAGES = ["environment_configuration", "data_preparation", "feature_engineering",
           "model_generation", "model_evaluation", "program_structure"]
 ABBR = {"environment_configuration": "env", "data_preparation": "dp",
@@ -151,7 +152,7 @@ def main(n_runs: int, score_only: bool = False):
     confusion_total = defaultdict(lambda: defaultdict(int))
 
     for i in range(1, n_runs + 1):
-        out = REPO / f"experiment_results/run{i}"
+        out = RESULTS_ROOT / "experiment_results" / f"run{i}"
         if score_only:
             if not out.exists():
                 print(f"=== RUN {i}/{n_runs}  ->  {out.name}/ MISSING — skipped ===")
@@ -223,7 +224,7 @@ def main(n_runs: int, score_only: bool = False):
         "workflow_detection": [wm, wsd],
         "confusion": {g: dict(row) for g, row in confusion_total.items()},
     }
-    summary_path = REPO / "experiment_results" / "summary.json"
+    summary_path = RESULTS_ROOT / "experiment_results" / "summary.json"
     summary_path.parent.mkdir(parents=True, exist_ok=True)
     summary_path.write_text(json.dumps(summary, indent=2))
     print(f"\nSummary written -> {summary_path.relative_to(REPO)}")

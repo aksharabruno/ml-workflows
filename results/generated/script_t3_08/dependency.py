@@ -37,6 +37,24 @@ from sklearn.metrics import (
 
 warnings.filterwarnings("ignore")
 
+TARGET = "type"
+
+TEXT_COLUMNS = [
+    "title",
+    "director",
+    "cast",
+    "country",
+    "description"
+]
+
+DROP_COLUMNS = [
+    "id",
+    "date_added",
+    "duration",
+    "listed_in",
+    "platform",
+    "rating"
+]
 
 def parse_args():
     parser = argparse.ArgumentParser(
@@ -69,27 +87,7 @@ def parse_args():
 
 
 
-    # Parse command-line arguments
-
-
 args = parse_args()
-
-print("=" * 60)
-print("TRAINING CONFIGURATION")
-print("=" * 60)
-
-print("Data path :", args.data_path)
-print("Model     :", args.model)
-print("Seed      :", args.seed)
-
-
-
-
-
-
-# In[ ]:
-
-
 
 
 def load_data(path):
@@ -175,53 +173,3 @@ def evaluate(name, model, X_test, y_test):
     plt.close()
 
     return acc
-
-def preprocess(df, seed):
-
-    # Remove rows where target is missing
-    df = df.dropna(subset=["type"]).copy()
-
-    # Features we want to use
-    feature_columns = [
-        "title",
-        "description",
-        "director",
-        "country",
-        "release_year"
-    ]
-
-    X = df[feature_columns].copy()
-
-    # Fill missing text/categorical values
-    text_columns = [
-        "title",
-        "description",
-        "director",
-        "country"
-    ]
-
-    for col in text_columns:
-        X[col] = X[col].fillna("Unknown")
-
-    # Handle missing numerical value
-    X["release_year"] = X["release_year"].fillna(
-        X["release_year"].median()
-    )
-
-    # Target
-    y = df["type"]
-
-    # Encode Movie / TV Show -> 0 / 1
-    label_encoder = LabelEncoder()
-    y = label_encoder.fit_transform(y)
-
-    # Split BEFORE fitting TF-IDF / OneHotEncoder / Scaler
-    X_train, X_test, y_train, y_test = train_test_split(
-        X,
-        y,
-        test_size=0.20,
-        random_state=seed,
-        stratify=y
-    )
-
-    return X_train, X_test, y_train, y_test, label_encoder

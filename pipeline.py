@@ -4,16 +4,16 @@ Flow (see also the llm_labeler / ast_chunker / task_generator modules):
   ast_chunker  splits the script into logical units
   llm_labeler  asks the LLM to label each chunk (never emits line numbers)
   ast_chunker  resolves / derives / merges the labels into line-level stages
-  -> results/<stem>_result.json
+  -> results/stage_results/<stem>_result.json
   With --decompose, task_generator then decomposes the script into executable
-  task files under generated/<stem>/.
+  task files under results/generated/<stem>/.
 
 Usage:
   python pipeline.py <path>              # classify one script
   python pipeline.py <path> --decompose   # classify + generate task files
   python pipeline.py --all               # classify every file in ground_truth.json
   python pipeline.py --all --decompose    # ... + generate task files for each
-Score results with: python evaluate.py results
+Score results with: python evaluate.py
 The --all sweep only runs files that have a ground_truth.json entry, so it never
 touches a script whose ground truth has not been written yet (R30).
 """
@@ -29,8 +29,9 @@ from ast_chunker import chunk_source, resolve_labels, expand_to_lines, lines_to_
 from llm_labeller import label_chunks
 import task_generator
 
-RESULTS_DIR = _REPO_ROOT / "results"
 DATA_DIR = _REPO_ROOT / "data"
+RESULTS_ROOT = _REPO_ROOT / "results"
+RESULTS_DIR = RESULTS_ROOT / "stage_results"
 
 
 def run(input_path: Path, quiet: bool = False, decompose: bool = False):
@@ -59,7 +60,7 @@ def run(input_path: Path, quiet: bool = False, decompose: bool = False):
         "n_chunks": len(chunks),
         "n_llm_chunks": sum(1 for c in chunks if c["llm"]),
     }
-    RESULTS_DIR.mkdir(exist_ok=True)
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     out_path = RESULTS_DIR / f"{input_path.stem}_result.json"
     out_path.write_text(json.dumps(result, indent=2))
     print(f"{input_path.name}: {len(stages)} blocks, "
