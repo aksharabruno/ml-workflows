@@ -145,11 +145,100 @@ into chunks by a parser. Assign exactly one stage to every chunk marked
 
 ## Output
 "ml_problem" must be one of: "classification-binary", "classification-multiclass", "regression", "clustering", "other".
+"models" is the list of model class(es) the script trains, named EXACTLY as they
+appear in the code (e.g. "RandomForestClassifier", "XGBClassifier", "keras.Sequential",
+or the name of a custom nn.Module subclass). Use [] if the script trains no model.
 Return ONLY a JSON object, no markdown, no explanation:
 {{
     "is_ml_training_workflow": true,
     "ml_problem": "classification",
+    "models": ["RandomForestClassifier"],
     "chunk_labels": {{ {", ".join(f'"{i}": "<stage>"' for i in need[:3])}, ... }}
 }}
 "chunk_labels" must contain every chunk id marked LABEL THIS: {", ".join(need)}
+"""
+
+
+# Canonical hyperparameter roles the labeller maps to. Not exhaustive — the model
+# may return another snake_case role when none fit — but it fixes the common names
+# so the same concept spelled differently ("rate_of_learning", "lr", "alpha")
+# collapses to one role.
+HYPERPARAM_ROLES = [
+    "learning_rate", "epochs", "batch_size", "optimizer", "loss_function",
+    "model_architecture", "weight_decay", "momentum", "dropout_rate",
+    "num_layers", "hidden_size", "activation", "scheduler", "gradient_clip",
+    "regularization_strength", "image_size", "random_seed", "n_estimators",
+    "max_depth", "k_neighbors", "kernel", "C", "gamma", "train_val_split",
+]
+
+
+def _format_candidate(c: dict) -> str:
+    """One candidate as a compact, context-bearing line for the labeller."""
+    if c["resolution"] == "literal":
+        val = f"value={c['value']!r}"
+    elif c["resolution"] == "attribute":
+        val = f"value=<from {c['value_repr']}>"   # e.g. Config.LEARNING_RATE (number not in scope)
+    elif c["resolution"] == "reference":
+        val = f"value=<refers to {c['value_repr']}>"
+    elif c["resolution"] == "call":
+        val = f"constructs={c['value_repr']}"
+    else:
+        val = f"expr={c['value_repr']}"
+    used = f"  used_in={c['callee']}" if c.get("callee") else ""
+    return (f'#{c["id"]}  name="{c["name"]}"  {val}{used}\n'
+            f'      code (line {c["lineno"]}): {c["source_line"]}')
+
+
+def build_hyperparam_prompt(candidates) -> str:
+    """Prompt the model to label AST-extracted candidates by MEANING only.
+
+    The model receives candidates whose exact values were already fixed by the
+    AST. It returns labels keyed by candidate id and NEVER emits or edits a
+    value — same geometry-vs-meaning split as the stage labeller.
+    """
+    listing = "\n\n".join(_format_candidate(c) for c in candidates)
+    ids = [str(c["id"]) for c in candidates]
+    roles = ", ".join(f'"{r}"' for r in HYPERPARAM_ROLES)
+
+    return f"""
+You are a hyperparameter classifier for ML training scripts. A parser has already
+extracted the candidates below from one script, each with its EXACT value attached.
+Your ONLY job is to decide, for each candidate, whether it is a hyperparameter and
+what its canonical role is. You must NOT output, guess, or change any value — the
+values are already known. Return only labels, keyed by candidate id.
+
+## What IS a hyperparameter
+A value the author CHOSE (not learned from data, not dictated by the data's shape)
+that controls the model's structure or the training process, and that one would
+plausibly tune or sweep in an experiment. Examples: learning rate, number of epochs,
+batch size, the choice of optimizer/loss/architecture, weight decay, dropout,
+regularization strength, image size, number of estimators, tree depth.
+
+## What is NOT a hyperparameter (label these is_hyperparameter=false, role="none")
+- Values DICTATED BY THE DATA, not chosen: input/output dimensions fixed by the
+  problem (`input_dim=1`), counts derived from the dataset (`num_classes=len(dataset.classes)`).
+- Plumbing/config: file paths, save/checkpoint paths, device selection, dtypes.
+- Incidental constants: logging cadence, progress-bar colours, array axes
+  (`dim=1` in argmax), loop counters and state initialisers (`best_acc=0.0`,
+  `start_epoch=0`), reproducibility flags like `weights_only`.
+- Objects that merely wrap/compute data (a tensor wrapper, a reshape).
+Judge by MEANING and the surrounding code, not by the name alone — a learning rate
+called `rate_of_learning` or `alpha` is still a hyperparameter.
+
+## Canonical roles (reuse one of these when it fits; otherwise a short snake_case role)
+{roles}
+Use role "none" when is_hyperparameter is false.
+
+## Candidates (values already fixed by the parser — do not alter them):
+{listing}
+
+## Output
+Return ONLY a JSON object, no markdown, no commentary, keyed by candidate id:
+{{
+  "labels": {{
+    "{ids[0] if ids else '0'}": {{ "is_hyperparameter": true, "role": "learning_rate" }},
+    ...
+  }}
+}}
+Include every candidate id: {", ".join(ids)}
 """

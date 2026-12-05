@@ -51,21 +51,19 @@ def run(input_path: Path, quiet: bool = False, decompose: bool = False):
     if not quiet:
         print(dump_tree(chunks, labels=resolved))  # final stages; debugging
 
+    n_llm = sum(1 for c in chunks if c["llm"])
     result = {
         "file": input_path.name,
         "is_ml_training_workflow": parsed.get("is_ml_training_workflow", False),
         "ml_problem": parsed.get("ml_problem", "unknown"),
+        "models": parsed.get("models", []),
         "stages": stages,
-        "mode": "chunk_classification",
-        "n_chunks": len(chunks),
-        "n_llm_chunks": sum(1 for c in chunks if c["llm"]),
     }
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     out_path = RESULTS_DIR / f"{input_path.stem}_result.json"
     out_path.write_text(json.dumps(result, indent=2))
     print(f"{input_path.name}: {len(stages)} blocks, "
-          f"{result['n_llm_chunks']}/{result['n_chunks']} chunks LLM-labeled "
-          f"-> {out_path.name}")
+          f"{n_llm}/{len(chunks)} chunks LLM-labeled -> {out_path.name}")
 
     # --- optional downstream: decompose into task files ---
     # Only training workflows decompose into per-stage tasks; inference-only or

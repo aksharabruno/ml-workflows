@@ -13,7 +13,7 @@ from typing import Dict, Optional, Tuple
 import anthropic
 from dotenv import load_dotenv
 
-from prompts import build_chunk_prompt
+from prompts import build_chunk_prompt, build_hyperparam_prompt
 
 load_dotenv()
 
@@ -120,3 +120,43 @@ def label_chunks(source: str, chunks, quiet: bool = False) -> Tuple[Dict, Dict[i
     llm_labels = {int(k): v for k, v in raw.items()
                   if isinstance(v, str) and v in VALID}
     return parsed, llm_labels
+
+
+def label_hyperparameters(candidates, quiet: bool = True) -> Dict[int, dict]:
+    """Label AST-extracted candidates by meaning. One API call for the whole list.
+
+    Sibling of label_chunks: same client, model, and JSON parser. The model
+    returns {id: {"is_hyperparameter": bool, "role": str}} and never emits a
+    value -- values stay owned by the AST, joined back by candidate id.
+
+    Returns {candidate_id: {"is_hyperparameter": ..., "role": ...}}.
+    """
+    if not candidates:
+        return {}
+    prompt = build_hyperparam_prompt(candidates)
+    client = anthropic.Anthropic()
+    response = client.messages.create(
+        model=MODEL,
+        max_tokens=MAX_TOKENS,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    text_block = next((b for b in response.content if b.type == "text"), None)
+    if text_block is None:
+        raise RuntimeError("no text block in LLM response")
+    parsed = _parse_json_response(text_block.text, verbose=not quiet)
+    if not parsed:
+        raise RuntimeError("could not parse LLM response")
+
+    labels = parsed.get("labels", parsed)  # tolerate {"labels": {...}} or a bare map
+    out: Dict[int, dict] = {}
+    for k, v in labels.items():
+        try:
+            cid = int(k)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(v, dict) and "is_hyperparameter" in v:
+            out[cid] = {
+                "is_hyperparameter": bool(v.get("is_hyperparameter")),
+                "role": v.get("role", "none"),
+            }
+    return out
