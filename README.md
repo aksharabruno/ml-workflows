@@ -11,7 +11,7 @@ impossible by construction.
 
 ```
 script.py ─> AST chunker ─> LLM (label per chunk) ─> resolve/derive/merge ─> results JSON ─> task decomposition
-             logical units   ~70% of chunks           rule + LLM + derived    results/       (optional, --decompose)
+             logical units   ~70% of chunks           rule + LLM + derived    results/stage_results/  (optional, --decompose)
              exact spans     (rest auto/derived)       labels
 ```
 
@@ -19,7 +19,7 @@ script.py ─> AST chunker ─> LLM (label per chunk) ─> resolve/derive/merge 
    statements). Imports and main guards are labeled by rule; `def`/`try` headers are
    derived from their children (uniform → that label, mixed → `program_structure`);
    glue attaches by fixed conventions.
-2. **`llm_labeler`** sends the chunked script to the LLM, which assigns one stage per
+2. **`llm_labeller`** sends the chunked script to the LLM, which assigns one stage per
    chunk and **never emits a line number**.
 3. **`ast_chunker`** resolves/derives/merges those chunk labels back into per-line
    stages.
@@ -42,7 +42,7 @@ plus two code-level labels required for total line coverage of real code.
 | `program_structure`         | lines whose syntactic scope spans multiple stages: multi-stage wrapper defs, main guards, multi-stage try wrappers    |
 
 All boundary conventions are codified as a numbered, dated rule set with case law in
-[LABELING_RULES.md](LABELING_RULES.md) — the annotator guide that makes the ground
+[LABELLING_RULES.md](data/LABELLING_RULES.md) — the annotator guide that makes the ground
 truth reproducible rather than one person's opinion.
 
 ## Setup
@@ -60,21 +60,21 @@ Create a `.env` file with your Anthropic API key: `ANTHROPIC_API_KEY=sk-ant-...`
 ## Usage
 
 ```bash
-# Classify a single script  -> results/<stem>_result.json
-python pipeline.py test_data/script_t1_01.py
+# Classify a single script  -> results/stage_results/<stem>_result.json
+python pipeline.py data/test_data/script_t1_01.py
 
 # Classify + decompose into task files
-python pipeline.py test_data/script_t1_01.py --decompose
+python pipeline.py data/test_data/script_t1_01.py --decompose
 
 # Classify every file that has a ground-truth entry (R30-safe)
 python pipeline.py --all
 python pipeline.py --all --decompose          # ... and decompose each
 
 # Score results against ground truth
-python evaluate.py results
+python evaluate.py
 
 # Decompose from a chosen label source (gt | results | a results dir)
-python task_generator.py test_data/script_t1_01.py --labels gt
+python task_generator.py data/test_data/script_t1_01.py --labels gt
 
 ```
 
@@ -89,7 +89,7 @@ Stage labels form a routing table. `task_generator` flattens the script (strips
 per task following the ExtremeXP experimentation-engine layout:
 
 ```
-generated/<stem>/
+results/generated/<stem>/
   dependency.py                       # imports, constants, shared helper defs
   task_01_data_preparation/
     task_01_data_preparation.py       # block wrapped in a function
@@ -116,7 +116,7 @@ identically on missing data or local imports.
 
 ## Corpus & ground truth
 
-`test_data/` holds real-world scripts at three complexity levels — Level 1 linear
+`data/test_data/` holds real-world scripts at three complexity levels — Level 1 linear
 tutorials, Level 2 structural complexity (wrapper functions, custom classes,
 hand-rolled loops, interleaving), Level 3 real-world scale and noise (cloud APIs,
 tracking, notebook exports, delegation to local modules) — plus inference-only and
@@ -125,7 +125,7 @@ are sourced from post-cutoff GitHub repositories with verifiable provenance to l
 training-data contamination (rules R30/R35). The corpus holds 40 files: 30 positive
 workflows (10 per level) plus 10 negatives (5 inference-only, 5 non-ML).
 
-`ground_truth.json` holds per-file labels: stage line ranges (every line covered
+`data/ground_truth.json` holds per-file labels: stage line ranges (every line covered
 exactly once), `ml_problem` (`classification-binary` / `classification-multiclass` /
 `regression`), `models`, `is_ml_training_workflow`, `level`, `source_url`. Ground
 truth is written **before** the pipeline ever runs on a file (process rule R30).
@@ -153,7 +153,7 @@ N=5 benchmark (mean ± sample sd across 5 runs on the frozen corpus):
 | strongest stages                  | `environment_configuration` (F1 0.963), `model_generation` (0.960), `data_preparation` (0.918)                    |
 | weakest stages                    | `program_structure` (0.584; over-emission on inference/UI code), `feature_engineering` (0.698; tokenization routed to data_prep) |
 
-Residual errors concentrate in documented open conventions (see LABELING_RULES.md),
+Residual errors concentrate in documented open conventions (see data/LABELLING_RULES.md),
 not random failure.
 
 ## Repository layout
@@ -162,15 +162,17 @@ not random failure.
 | ------------------- | -------------------------------------------------------------------------------- |
 | `pipeline.py`       | orchestration + CLI (single file / `--all`, optional `--decompose`)              |
 | `ast_chunker.py`    | splits script into chunks; resolves/derives/merges labels into line-level stages |
-| `llm_labeler.py`    | the LLM layer: prompt call, response parsing, per-chunk labels                   |
+| `llm_labeller.py`   | the LLM layer: prompt call, response parsing, per-chunk labels                   |
 | `prompts.py`        | stage definitions + chunk-labeling prompt                                        |
 | `task_generator.py` | labeled script → per-task folders + `dependency.py` + `run.py` (verified)        |
 | `evaluate.py`       | scores results against ground truth (per line × stage, per-stage F1)             |
-| `ground_truth.json` | human stage labels + metadata for the corpus                                     |
-| `LABELING_RULES.md` | the numbered annotator guide (+ printable .docx/.pdf)                            |
-| `test_data/`        | the corpus                                                                       |
-| `results/`          | pipeline outputs                                                                 |
-| `generated/`        | task-file decompositions                                                         |
+| `experiment.py`     | N-run benchmark runner (mean ± sd across runs, aggregate confusion matrix)       |
+| `data/ground_truth.json` | human stage labels + metadata for the corpus                                |
+| `data/LABELLING_RULES.md` | the numbered annotator guide (+ printable .docx/.pdf)                      |
+| `data/test_data/`   | the corpus                                                                       |
+| `results/stage_results/` | pipeline stage classifications (`<stem>_result.json`)                       |
+| `results/generated/` | task-file decompositions                                                        |
+| `results/experiment_results/` | N-run benchmark outputs + `summary.json`                               |
 | `deprecated/`       | superseded code (former range-mode pipeline)                                     |
 
 ## Status

@@ -16,3 +16,6 @@ __pycache__/
 
 # IDEs
 .vscode/
+
+# Regenerable pipeline outputs (reproduce with pipeline.py / experiment.py / task_generator.py)
+results/
