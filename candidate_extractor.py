@@ -33,7 +33,7 @@ import ast
 import json
 import sys
 from pathlib import Path
-from typing import Any, List, Optional
+from typing import List, Optional
 
 # A candidate is a plain dict (house style — same as chunks/stages elsewhere), with:
 #   id           stable int, assigned in (line, name) order; joins LLM labels back
@@ -41,15 +41,10 @@ from typing import Any, List, Optional
 #   kind         "assignment" | "keyword" | "argparse"
 #   resolution   "literal" | "attribute" | "reference" | "call" | "other"
 #   value        resolved Python value when resolution == "literal", else None
-#   value_type   type name of `value` for literals, else ""
 #   value_repr   source form of the value expression
 #   callee       the call / constructor this value feeds, if any
 #   lineno       1-based source line
 #   source_line  the stripped source text at that line
-
-
-def _typename(v: Any) -> str:
-    return type(v).__name__
 
 
 def _unparse(node: ast.AST) -> str:
@@ -60,7 +55,7 @@ def _unparse(node: ast.AST) -> str:
 
 
 def _resolve(node: ast.AST):
-    """Return (value, value_type, value_repr, resolution) for a value node.
+    """Return (value, value_repr, resolution) for a value node.
 
     literal_eval owns the actual value; when it can't (the value is a name,
     attribute, call, or other expression) we record the resolution kind and keep
@@ -68,7 +63,7 @@ def _resolve(node: ast.AST):
     """
     try:
         value = ast.literal_eval(node)
-        return value, _typename(value), repr(value), "literal"
+        return value, repr(value), "literal"
     except Exception:
         repr_ = _unparse(node)
         if isinstance(node, ast.Attribute):
@@ -79,7 +74,7 @@ def _resolve(node: ast.AST):
             kind = "call"
         else:
             kind = "other"
-        return None, "", repr_, kind
+        return None, repr_, kind
 
 
 def _is_add_argument(call: ast.Call) -> bool:
@@ -105,6 +100,9 @@ def extract_candidates(source: str) -> List[dict]:
     """Enumerate every hyperparameter CANDIDATE in `source`, each with its value
     resolved. Returns candidate dicts ordered by (line, name) with a stable
     integer `id` used to join LLM labels back."""
+
+    print("Extracting potential hyperparameter candidates...")
+
     tree = ast.parse(source)
     lines = source.splitlines()
     raw: List[dict] = []  # staged without id; id assigned after the (line, name) sort
@@ -113,11 +111,11 @@ def extract_candidates(source: str) -> List[dict]:
         return lines[lineno - 1].strip() if 1 <= lineno <= len(lines) else ""
 
     def add(name: str, kind: str, value_node: ast.AST, lineno: int, callee):
-        value, vtype, vrepr, res = _resolve(value_node)
+        value, vrepr, res = _resolve(value_node)
         raw.append({
             "id": None,  # filled in after sorting, so ids run in source order
             "name": name, "kind": kind, "resolution": res,
-            "value": value, "value_type": vtype, "value_repr": vrepr,
+            "value": value, "value_repr": vrepr,
             "callee": callee, "lineno": lineno, "source_line": src(lineno),
         })
 

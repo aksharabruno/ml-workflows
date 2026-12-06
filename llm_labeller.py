@@ -102,6 +102,9 @@ def label_chunks(source: str, chunks, quiet: bool = False) -> Tuple[Dict, Dict[i
     parsed      : full response dict (is_ml_training_workflow, ml_problem, chunk_labels).
     llm_labels  : {chunk_id: stage} filtered to the VALID stage set.
     """
+
+    print("Labelling by LLM begins...")
+
     prompt = build_chunk_prompt(source, chunks)
     client = anthropic.Anthropic()
     response = client.messages.create(
@@ -119,21 +122,28 @@ def label_chunks(source: str, chunks, quiet: bool = False) -> Tuple[Dict, Dict[i
     raw = parsed.get("chunk_labels", {})
     llm_labels = {int(k): v for k, v in raw.items()
                   if isinstance(v, str) and v in VALID}
+    
+    print("Done!")
     return parsed, llm_labels
 
 
-def label_hyperparameters(candidates, quiet: bool = True) -> Dict[int, dict]:
+def label_hyperparameters(candidates, models=None, quiet: bool = True) -> Dict[int, dict]:
     """Label AST-extracted candidates by meaning. One API call for the whole list.
 
     Sibling of label_chunks: same client, model, and JSON parser. The model
     returns {id: {"is_hyperparameter": bool, "role": str}} and never emits a
     value -- values stay owned by the AST, joined back by candidate id.
 
+    `models` (the stage result's detected models) enriches the prompt with the
+    known hyperparameters of any catalogued model.
+
     Returns {candidate_id: {"is_hyperparameter": ..., "role": ...}}.
     """
+    print("Identifying hyperparameters in script...")
+
     if not candidates:
         return {}
-    prompt = build_hyperparam_prompt(candidates)
+    prompt = build_hyperparam_prompt(candidates, models)
     client = anthropic.Anthropic()
     response = client.messages.create(
         model=MODEL,
@@ -159,4 +169,6 @@ def label_hyperparameters(candidates, quiet: bool = True) -> Dict[int, dict]:
                 "is_hyperparameter": bool(v.get("is_hyperparameter")),
                 "role": v.get("role", "none"),
             }
+
+    print(f"{len(out)} hyperparameters found.")
     return out

@@ -172,6 +172,49 @@ HYPERPARAM_ROLES = [
 ]
 
 
+# Hyperparameter catalog for classical classification/regression models. Maps a
+# model class (named as it appears in code) to its sweepable hyperparameters —
+# plumbing (random_state, n_jobs, verbose) is deliberately omitted. Used only to
+# ENRICH the prompt when the stage result reports one of these models; a miss
+# (keras, custom nn.Module, BERT, …) contributes nothing and the general prompt
+# applies. Scope: classification + regression for now; extend later.
+MODEL_HYPERPARAMETERS = {
+    # classification
+    "LogisticRegression": ["C", "penalty", "solver", "max_iter", "l1_ratio", "class_weight", "tol", "verbose", "n_jobs"],
+    "RandomForestClassifier": ["n_estimators", "max_depth", "min_samples_split", "min_samples_leaf", "max_features", "criterion", "class_weight"],
+    "XGBClassifier": ["n_estimators", "max_depth", "learning_rate", "subsample", "colsample_bytree", "min_child_weight", "gamma", "reg_alpha", "reg_lambda"],
+    "HistGradientBoostingClassifier": ["learning_rate", "max_iter", "max_depth", "max_leaf_nodes", "min_samples_leaf", "l2_regularization"],
+    "CatBoostClassifier": ["iterations", "depth", "learning_rate", "l2_leaf_reg", "border_count"],
+    "LinearSVC": ["C", "penalty", "loss", "max_iter"],
+
+    # regression
+    "LinearRegression": ["fit_intercept"],   
+    "Lasso": ["alpha", "max_iter", "selection", "tol"],
+    "RandomForestRegressor": ["n_estimators", "max_depth", "min_samples_split", "min_samples_leaf", "max_features"],
+    "XGBRegressor": ["n_estimators", "max_depth", "learning_rate", "subsample", "colsample_bytree", "reg_alpha", "reg_lambda"],
+    "HistGradientBoostingRegressor": ["learning_rate", "max_iter", "max_depth", "max_leaf_nodes", "min_samples_leaf", "l2_regularization"],
+    
+    # gradient boosting serving either task (same knobs)
+    "LGBMClassifier": ["n_estimators", "num_leaves", "max_depth", "learning_rate", "subsample", "colsample_bytree", "reg_alpha", "reg_lambda", "min_child_samples"],
+    "LGBMRegressor": ["n_estimators", "num_leaves", "max_depth", "learning_rate", "subsample", "colsample_bytree", "reg_alpha", "reg_lambda", "min_child_samples"],
+    "LGBMModel": ["n_estimators", "num_leaves", "max_depth", "learning_rate", "subsample", "colsample_bytree", "reg_alpha", "reg_lambda", "min_child_samples"],
+}
+
+
+def _catalog_section(models) -> str: #???
+    """Render the 'known hyperparameters' prompt block for whichever detected
+    models hit the catalog. Returns '' when none do (keras/custom/etc.)."""
+    hits = {m: MODEL_HYPERPARAMETERS[m] for m in (models or []) if m in MODEL_HYPERPARAMETERS}
+    if not hits:
+        return ""
+    lines = ["## Known hyperparameters for the model(s) this script trains",
+             "(common library models — prefer these names when a candidate matches one;",
+             "their ABSENCE here does not make a candidate 'not a hyperparameter')"]
+    for model, params in hits.items():
+        lines.append(f"- {model}: {', '.join(params)}")
+    return "\n".join(lines) + "\n\n"
+
+
 def _format_candidate(c: dict) -> str:
     """One candidate as a compact, context-bearing line for the labeller."""
     if c["resolution"] == "literal":
@@ -189,16 +232,21 @@ def _format_candidate(c: dict) -> str:
             f'      code (line {c["lineno"]}): {c["source_line"]}')
 
 
-def build_hyperparam_prompt(candidates) -> str:
+def build_hyperparam_prompt(candidates, models=None) -> str:
     """Prompt the model to label AST-extracted candidates by MEANING only.
 
     The model receives candidates whose exact values were already fixed by the
     AST. It returns labels keyed by candidate id and NEVER emits or edits a
     value — same geometry-vs-meaning split as the stage labeller.
+
+    `models` (the stage result's detected models) enriches the prompt with the
+    known hyperparameters of any catalogued classical model; unknown/custom
+    models add nothing and the general instructions apply.
     """
     listing = "\n\n".join(_format_candidate(c) for c in candidates)
     ids = [str(c["id"]) for c in candidates]
     roles = ", ".join(f'"{r}"' for r in HYPERPARAM_ROLES)
+    catalog = _catalog_section(models)
 
     return f"""
 You are a hyperparameter classifier for ML training scripts. A parser has already
@@ -229,7 +277,7 @@ called `rate_of_learning` or `alpha` is still a hyperparameter.
 {roles}
 Use role "none" when is_hyperparameter is false.
 
-## Candidates (values already fixed by the parser — do not alter them):
+{catalog}## Candidates (values already fixed by the parser — do not alter them):
 {listing}
 
 ## Output

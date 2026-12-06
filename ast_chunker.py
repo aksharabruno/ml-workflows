@@ -150,6 +150,7 @@ def _is_glue_line(line: str) -> bool:
 
 
 def chunk_source(source: str):
+    print("AST chunking begins...")
     chunks = Chunker(source).run()
     # chunks made entirely of glue (bare prints/comments/blanks) are not
     # labelable content — treat like docstrings: glue-attach, never LLM-labeled,
@@ -162,6 +163,7 @@ def chunk_source(source: str):
         ):
             c["category"] = "glue"
             c["llm"] = False
+    print(f"{len(chunks)} chunks made.")
     return chunks
 
 
