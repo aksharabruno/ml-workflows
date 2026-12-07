@@ -4,8 +4,9 @@ Flow (see also the llm_labeler / ast_chunker / task_generator modules):
   ast_chunker  splits the script into logical units
   llm_labeler  asks the LLM to label each chunk (never emits line numbers)
   ast_chunker  resolves / derives / merges the labels into line-level stages
-  -> results/stage_results/<stem>_result.json  (carries stages[] and hyperparameters[])
-  Every run also extracts hyperparameters (AST candidates labeled by the LLM).
+  -> results/stage_results/<stem>_result.json  (stages[], hyperparameters[], metrics[])
+  Every run also extracts hyperparameters (AST candidates labeled by the LLM) and
+  metrics (AST calls matched against a catalog — deterministic, no LLM call).
   With --decompose, task_generator then decomposes the script into executable
   task files under results/generated/<stem>/.
 
@@ -28,6 +29,7 @@ sys.path.insert(0, str(_REPO_ROOT))
 
 from ast_chunker import chunk_source, resolve_labels, expand_to_lines, lines_to_stages, dump_tree
 from candidate_extractor import extract_candidates
+from metric_extractor import extract_metrics
 from llm_labeller import label_chunks, label_hyperparameters
 import task_generator
 
@@ -43,18 +45,29 @@ def extract_hyperparameters(source: str, models, quiet: bool = True):
     with the catalog when a detected model matches."""
     candidates = extract_candidates(source)
     labels = label_hyperparameters(candidates, models=models, quiet=quiet)
+    model_names = {m.split(".")[-1] for m in (models or [])}
     out = []
     for c in candidates:
         lab = labels.get(c["id"])
-        if lab and lab["is_hyperparameter"]:
-            out.append({
-                "name": c["name"],
-                "role": lab["role"],
-                "resolution": c["resolution"],
-                "value": c["value"],
-                "value_repr": c["value_repr"],
-                "lineno": c["lineno"],
-            })
+        if not (lab and lab["is_hyperparameter"]):
+            continue
+        # The model/estimator object itself is NOT a hyperparameter — it is
+        # already recorded in `models`, and only its configuration arguments
+        # (n_estimators=..., C=...) are tunable. Drop a construction call whose
+        # callee names a detected model (e.g. `model = LogisticRegression()`).
+        if c["resolution"] == "call" and c.get("callee") \
+                and c["callee"].split("(")[0].split(".")[-1] in model_names:
+            continue
+        # One value field: the resolved literal, else the source expression.
+        # `resolution` says which; value_repr only duplicated the literal.
+        value = c["value"] if c["resolution"] == "literal" else c["value_repr"]
+        out.append({
+            "name": c["name"],
+            "role": lab["role"],
+            "resolution": c["resolution"],
+            "value": value,
+            "lineno": c["lineno"],
+        })
     return out
 
 
@@ -94,15 +107,23 @@ def run(input_path: Path, quiet: bool = False, decompose: bool = False):
         except Exception as exc:
             print(f"{input_path.name}: hyperparameter extraction skipped — {exc}")
             result["hyperparameters"] = []
+        # metrics are deterministic (catalog, no LLM) — the "outputs" half
+        try:
+            result["metrics"] = extract_metrics(source, ml_problem=result["ml_problem"])
+        except Exception as exc:
+            print(f"{input_path.name}: metric extraction skipped — {exc}")
+            result["metrics"] = []
     else:
         result["hyperparameters"] = []
+        result["metrics"] = []
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     out_path = RESULTS_DIR / f"{input_path.stem}_result.json"
     out_path.write_text(json.dumps(result, indent=2))
     print(f"{input_path.name}: {len(stages)} blocks, "
           f"{n_llm}/{len(chunks)} chunks LLM-labeled, "
-          f"{len(result['hyperparameters'])} hyperparameter(s) -> {out_path.name}")
+          f"{len(result['hyperparameters'])} hyperparameter(s), "
+          f"{len(result['metrics'])} metric(s) -> {out_path.name}")
 
     # --- optional downstream: decompose into task files ---
     # Only training workflows decompose into per-stage tasks; inference-only or

@@ -1,4 +1,4 @@
-"""AST candidate enumerator for hyperparameter extraction (RA deliverable 1).
+"""AST candidate enumerator for hyperparameter extraction.
 
 Same principle as the stage pipeline: **deterministic code owns FACTS, the LLM
 owns MEANING.** This module is the facts half — it walks a script's AST and

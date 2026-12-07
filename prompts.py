@@ -1,3 +1,5 @@
+#-------------------------------------- STAGE LABELLING PROMPT --------------------------------------#
+
 # Stage taxonomy aligned with Rajenthiram et al. 2025 ("AutoML: A Tertiary Study of
 # Phases, Methods, Tools, and Frameworks"), extended with two code-level labels
 # (environment_configuration, program_structure) for total line coverage.
@@ -159,13 +161,19 @@ Return ONLY a JSON object, no markdown, no explanation:
 """
 
 
+
+
+
+
+#-------------------------------------- HYPERPARAMETER PROMPT --------------------------------------#
+
 # Canonical hyperparameter roles the labeller maps to. Not exhaustive — the model
 # may return another snake_case role when none fit — but it fixes the common names
 # so the same concept spelled differently ("rate_of_learning", "lr", "alpha")
 # collapses to one role.
 HYPERPARAM_ROLES = [
     "learning_rate", "epochs", "batch_size", "optimizer", "loss_function",
-    "model_architecture", "weight_decay", "momentum", "dropout_rate",
+    "weight_decay", "momentum", "dropout_rate",
     "num_layers", "hidden_size", "activation", "scheduler", "gradient_clip",
     "regularization_strength", "image_size", "random_seed", "n_estimators",
     "max_depth", "k_neighbors", "kernel", "C", "gamma", "train_val_split",
@@ -259,7 +267,7 @@ values are already known. Return only labels, keyed by candidate id.
 A value the author CHOSE (not learned from data, not dictated by the data's shape)
 that controls the model's structure or the training process, and that one would
 plausibly tune or sweep in an experiment. Examples: learning rate, number of epochs,
-batch size, the choice of optimizer/loss/architecture, weight decay, dropout,
+batch size, the choice of optimizer/loss, weight decay, dropout,
 regularization strength, image size, number of estimators, tree depth.
 
 ## What is NOT a hyperparameter (label these is_hyperparameter=false, role="none")
@@ -270,6 +278,10 @@ regularization strength, image size, number of estimators, tree depth.
   (`dim=1` in argmax), loop counters and state initialisers (`best_acc=0.0`,
   `start_epoch=0`), reproducibility flags like `weights_only`.
 - Objects that merely wrap/compute data (a tensor wrapper, a reshape).
+- The model/estimator object itself (`model = LogisticRegression()`,
+  `clf = RandomForestClassifier(...)`) — it is recorded separately as the model,
+  not a hyperparameter. Its CONFIGURATION ARGUMENTS (`n_estimators=100`, `C=0.5`)
+  are separate candidates and those ARE hyperparameters when the author chose them.
 Judge by MEANING and the surrounding code, not by the name alone — a learning rate
 called `rate_of_learning` or `alpha` is still a hyperparameter.
 
