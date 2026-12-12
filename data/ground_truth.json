@@ -15,7 +15,16 @@
       "20-24": "model_generation",
       "25-29": "model_evaluation",
       "30-31": "program_structure"
-    }
+    },
+    "hyperparameters": [
+      {
+        "name": "n_estimators",
+        "value": 100,
+        "model": "RandomForestClassifier",
+        "type": "int",
+        "lineno": 22
+      }
+    ]
   },
   {
     "file_name": "script_t1_02.py",
@@ -31,7 +40,37 @@
       "5-6": "data_preparation",
       "7-10": "model_generation",
       "11-12": "model_evaluation"
-    }
+    },
+    "hyperparameters": [
+      {
+        "name": "n_estimators",
+        "value": 2,
+        "model": "XGBClassifier",
+        "type": "int",
+        "lineno": 8
+      },
+      {
+        "name": "max_depth",
+        "value": 2,
+        "model": "XGBClassifier",
+        "type": "int",
+        "lineno": 8
+      },
+      {
+        "name": "learning_rate",
+        "value": 1,
+        "model": "XGBClassifier",
+        "type": "int",
+        "lineno": 8
+      },
+      {
+        "name": "objective",
+        "value": "binary:logistic",
+        "model": "XGBClassifier",
+        "type": "str",
+        "lineno": 8
+      }
+    ]
   },
   {
     "file_name": "script_t1_03.py",
@@ -47,7 +86,65 @@
       "9-23": "data_preparation",
       "24-46": "model_generation",
       "47-52": "model_evaluation"
-    }
+    },
+    "hyperparameters": [
+      {
+        "name": "boosting_type",
+        "value": "gbdt",
+        "model": "LGBMModel",
+        "type": "str",
+        "lineno": 25
+      },
+      {
+        "name": "objective",
+        "value": "gbdt",
+        "model": "LGBMModel",
+        "type": "str",
+        "lineno": 25
+      },
+      {
+        "name": "num_leves",
+        "value": 31,
+        "model": "LGBMModel",
+        "type": "int",
+        "lineno": 25
+      },
+      {
+        "name": "learning_rate",
+        "value": 0.05,
+        "model": "LGBMModel",
+        "type": "int",
+        "lineno": 25
+      },
+      {
+        "name": "feature_fraction",
+        "value": 0.05,
+        "model": "LGBMModel",
+        "type": "int",
+        "lineno": 25
+      },
+      {
+        "name": "bagging_fraction",
+        "value": 0.8,
+        "model": "LGBMModel",
+        "type": "int",
+        "lineno": 25
+      },
+      {
+        "name": "bagging_freq",
+        "value": 5,
+        "model": "LGBMModel",
+        "type": "int",
+        "lineno": 25
+      },
+      {
+        "name": "num_boost_round",
+        "value": 12,
+        "model": "LGBMModel",
+        "type": "int",
+        "lineno": 25
+      }
+    ]
   },
   {
     "file_name": "script_t1_04.py",
@@ -81,7 +178,8 @@
       "19-21": "data_preparation",
       "22-24": "model_generation",
       "25-28": "model_evaluation"
-    }
+    },
+    "hyperparameters": []
   },
   {
     "file_name": "script_t1_06.py",
@@ -102,7 +200,8 @@
       "25-26": "environment_configuration",
       "27-33": "data_preparation",
       "34-38": "model_evaluation"
-    }
+    },
+    "hyperparameters": []
   },
   {
     "file_name": "script_t1_07.py",
@@ -138,7 +237,8 @@
       "37-50": "data_preparation",
       "51-91": "model_generation",
       "92-110": "model_evaluation"
-    }
+    },
+    "hyperparameters": []
   },
   {
     "file_name": "script_t1_09.py",
@@ -156,7 +256,23 @@
       "24-46": "data_preparation",
       "47-54": "model_generation",
       "55-79": "model_evaluation"
-    }
+    },
+    "hyperparameters": [
+      {
+        "name": "max_iter",
+        "value": 5000,
+        "model": "LogisticRegression",
+        "type": "int",
+        "lineno": 48
+      },
+      {
+        "name": "solver",
+        "value": "lbfgs",
+        "model": "LogisticRegression",
+        "type": "str",
+        "lineno": 48
+      }
+    ]
   },
   {
     "file_name": "script_t1_10.py",
@@ -172,7 +288,16 @@
       "24-83": "data_preparation",
       "84-91": "model_generation",
       "92-219": "model_evaluation"
-    }
+    },
+    "hyperparameters": [
+      {
+        "name": "max_iter",
+        "value": 1000,
+        "model": "LogisticRegression",
+        "type": "int",
+        "lineno": 88
+      }
+    ]
   },
   {
     "file_name": "script_t2_01.py",
@@ -373,7 +498,16 @@
       "123-151": "model_evaluation",
       "152-155": "environment_configuration",
       "156-274": "model_evaluation"
-    }
+    },
+    "hyperparameters": [
+      {
+        "name": "alpha",
+        "value": 0.01,
+        "model": "Lasso",
+        "type": "float",
+        "lineno": 89
+      }
+    ]
   },
   {
     "file_name": "script_t3_01.py",
