@@ -100,9 +100,19 @@ For each AST candidate on a `model_generation` line:
 3. Is it the **model/estimator object itself** (`model = LogisticRegression()`)?
    If yes → **exclude** — it's recorded in `models`, not a hyperparameter.
    Its *configuration arguments* are separate candidates and follow these rules.
-4. Does it **shape model structure or learning dynamics** and is it plausibly
+4. Is it a **task declaration** — an argument whose *value* changes which ML
+   problem the model solves (classification ↔ regression ↔ ranking), not how well
+   it solves it? The canonical case is `objective` (LightGBM alias `application`):
+   `XGBClassifier(objective="binary:logistic")` is a classifier,
+   `objective="reg:squarederror"` a regressor; `LGBMModel(objective="regression")`
+   vs `"binary"` is a different task. If yes → **exclude** — it defines the
+   `ml_problem`, it is not a knob tuned *within* a fixed problem. (This is narrow:
+   it does NOT catch categorical knobs that keep the task fixed, e.g.
+   `solver="lbfgs"`, `criterion="gini"`, `loss="hinge"` — those remain ordinary
+   categorical candidates per §7 item 4.)
+5. Does it **shape model structure or learning dynamics** and is it plausibly
    tunable? If yes → **include**; else → **exclude**.
-5. Classify the included value as **numerical** or **categorical** (§3).
+6. Classify the included value as **numerical** or **categorical** (§3).
 
 **Two separate levels — don't conflate them:**
 - **Identification** (this §4): "is this candidate a training hyperparameter?" The
@@ -138,6 +148,7 @@ Value resolution (`resolution` field):
 | Code | Why excluded |
 |---|---|
 | `model = LogisticRegression()` | the model object — recorded in `models`, not a hyperparameter (criterion 3) |
+| `XGBClassifier(objective="binary:logistic")`, `LGBMModel(objective="regression")` | task declaration — the value *defines the ML problem* (change it and it's a different problem), so it belongs to `ml_problem`, not a tuning knob (§4 step 4, §7 item 6) |
 | `test_size=0.19` (in `train_test_split`) | data-split knob, lives in data_preparation — **out of stage scope** (§2.1); not a *training* hyperparameter |
 | `random_state=42` | reproducibility seed, not a tuning knob that shapes the model (and usually in splitting/data-prep) |
 | `coef_`, fitted weights, `model.feature_importances_` | learned from data (criterion 1) |
@@ -182,6 +193,14 @@ Value resolution (`resolution` field):
    [DECIDED]** Readable, matches Python's `str(bool)`; task.py converts via
    `v == "True"`. (No BOOL type exists — §3.1 #2. A fixed boolean is a constant,
    per item 1.)
+6. **`objective` (and problem-defining args generally) → exclude. [DECIDED,
+   2026-12-14, advisor]** An argument whose value changes *which ML problem* the
+   model solves is a task declaration, not a hyperparameter: a different value makes
+   it a different script (regression vs classification), so it belongs to
+   `ml_problem`. This is narrow — it does not override item 4; categorical knobs
+   that keep the task fixed (`solver`, `criterion`, `loss="hinge"`) stay ordinary
+   candidates. Affects the corpus: `objective` must leave the GT for the XGBoost and
+   LightGBM scripts (t1_02, t1_03).
 
 
 ---

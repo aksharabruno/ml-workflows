@@ -13,7 +13,7 @@ from typing import Dict, Optional, Tuple
 import anthropic
 from dotenv import load_dotenv
 
-from prompts import build_chunk_prompt, build_hyperparam_prompt
+from prompts import build_chunk_prompt, build_hyperparam_prompt, build_metric_prompt
 
 load_dotenv()
 
@@ -127,23 +127,22 @@ def label_chunks(source: str, chunks, quiet: bool = False) -> Tuple[Dict, Dict[i
     return parsed, llm_labels
 
 
-def label_hyperparameters(candidates, models=None, quiet: bool = True) -> Dict[int, dict]:
-    """Label AST-extracted candidates by meaning. One API call for the whole list.
+def label_hyperparameters(model_gen_block: str, models=None, quiet: bool = True) -> list:
+    """LLM-first identification over the model_generation lines.
 
-    Sibling of label_chunks: same client, model, and JSON parser. The model
-    returns {id: {"is_hyperparameter": bool, "role": str}} and never emits a
-    value -- values stay owned by the AST, joined back by candidate id.
+    The model READS the model_generation source (with real line numbers) and
+    returns the training hyperparameters it finds — each located for the
+    deterministic resolver (name, model, lineno, passed_as, ref, value_seen). It
+    never owns a value; the resolver re-reads every literal from the AST (see
+    prompts.build_hyperparam_prompt and the hyperparameters module).
 
-    `models` (the stage result's detected models) enriches the prompt with the
-    known hyperparameters of any catalogued model.
-
-    Returns {candidate_id: {"is_hyperparameter": ..., "role": ...}}.
+    Returns a list of LLM entry dicts (possibly empty).
     """
     print("Identifying hyperparameters in script...")
 
-    if not candidates:
-        return {}
-    prompt = build_hyperparam_prompt(candidates, models)
+    if not model_gen_block.strip():
+        return []
+    prompt = build_hyperparam_prompt(model_gen_block, models)
     client = anthropic.Anthropic()
     response = client.messages.create(
         model=MODEL,
@@ -157,18 +156,67 @@ def label_hyperparameters(candidates, models=None, quiet: bool = True) -> Dict[i
     if not parsed:
         raise RuntimeError("could not parse LLM response")
 
-    labels = parsed.get("labels", parsed)  # tolerate {"labels": {...}} or a bare map
-    out: Dict[int, dict] = {}
-    for k, v in labels.items():
-        try:
-            cid = int(k)
-        except (TypeError, ValueError):
+    entries = parsed.get("hyperparameters", parsed if isinstance(parsed, list) else [])
+    out = []
+    for e in entries:
+        if not (isinstance(e, dict) and e.get("name") and e.get("lineno") is not None):
             continue
-        if isinstance(v, dict) and "is_hyperparameter" in v:
-            out[cid] = {
-                "is_hyperparameter": bool(v.get("is_hyperparameter")),
-                "role": v.get("role", "none"),
-            }
+        out.append({
+            "name": e["name"],
+            "model": e.get("model"),
+            "lineno": int(e["lineno"]),
+            "passed_as": e.get("passed_as", "keyword"),
+            "ref": e.get("ref"),
+            "value_seen": e.get("value_seen"),
+        })
 
-    print(f"{len(out)} hyperparameters found.")
+    print(f"{len(out)} hyperparameter(s) identified.")
+    return out
+
+
+def label_metrics(model_eval_block: str, ml_problem=None, models=None,
+                  quiet: bool = True) -> list:
+    """LLM-first identification over the model_evaluation lines.
+
+    The model READS the model_evaluation source (with real line numbers) and
+    returns every reported evaluation metric it finds, in any form (named call,
+    method, custom wrapper, derived, or hand-written math), each mapped to the
+    closed ExtremeXP semanticType enum or null. Deterministic code (the metrics
+    module) only anchors each claim to a real line and validates the enum; it
+    never classifies (see prompts.build_metric_prompt).
+
+    Returns a list of LLM metric entry dicts (possibly empty).
+    """
+    print("Identifying metrics in script...")
+
+    if not model_eval_block.strip():
+        return []
+    prompt = build_metric_prompt(model_eval_block, ml_problem=ml_problem, models=models)
+    client = anthropic.Anthropic()
+    response = client.messages.create(
+        model=MODEL,
+        max_tokens=MAX_TOKENS,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    text_block = next((b for b in response.content if b.type == "text"), None)
+    if text_block is None:
+        raise RuntimeError("no text block in LLM response")
+    parsed = _parse_json_response(text_block.text, verbose=not quiet)
+    if not parsed:
+        raise RuntimeError("could not parse LLM response")
+
+    entries = parsed.get("metrics", parsed if isinstance(parsed, list) else [])
+    out = []
+    for e in entries:
+        if not (isinstance(e, dict) and e.get("name") and e.get("lineno") is not None):
+            continue
+        out.append({
+            "name": e["name"],
+            "metric_fn": e.get("metric_fn"),
+            "semantic_type": e.get("semantic_type"),
+            "kind": e.get("kind", "single-value"),
+            "lineno": int(e["lineno"]),
+        })
+
+    print(f"{len(out)} metric(s) identified.")
     return out

@@ -5,8 +5,9 @@ Flow (see also the llm_labeler / ast_chunker / task_generator modules):
   llm_labeler  asks the LLM to label each chunk (never emits line numbers)
   ast_chunker  resolves / derives / merges the labels into line-level stages
   -> results/stage_results/<stem>_result.json  (stages[], hyperparameters[], metrics[])
-  Every run also extracts hyperparameters (AST candidates labeled by the LLM) and
-  metrics (AST calls matched against a catalog — deterministic, no LLM call).
+  Every run also extracts hyperparameters (model_generation args identified by
+  the LLM, values resolved from the AST) and metrics (model_evaluation metrics
+  identified by the LLM, each anchored to a real line and validated).
   With --decompose, task_generator then decomposes the script into executable
   task files under results/generated/<stem>/.
 
@@ -28,47 +29,14 @@ _REPO_ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 from ast_chunker import chunk_source, resolve_labels, expand_to_lines, lines_to_stages, dump_tree
-from candidate_extractor import extract_candidates
-from metric_extractor import extract_metrics
-from llm_labeller import label_chunks, label_hyperparameters
+from llm_labeller import label_chunks
+import hyperparameters
+import metrics
 import task_generator
 
 DATA_DIR = _REPO_ROOT / "data"
 RESULTS_ROOT = _REPO_ROOT / "results"
 RESULTS_DIR = RESULTS_ROOT / "stage_results"
-
-
-def extract_hyperparameters(source: str, models, quiet: bool = True):
-    """AST candidates (facts) + LLM labels (meaning), joined by id into the
-    confirmed hyperparameters for this script. Value stays the AST's; role and
-    the is-hyperparameter verdict are the LLM's. `models` enriches the prompt
-    with the catalog when a detected model matches."""
-    candidates = extract_candidates(source)
-    labels = label_hyperparameters(candidates, models=models, quiet=quiet)
-    model_names = {m.split(".")[-1] for m in (models or [])}
-    out = []
-    for c in candidates:
-        lab = labels.get(c["id"])
-        if not (lab and lab["is_hyperparameter"]):
-            continue
-        # The model/estimator object itself is NOT a hyperparameter — it is
-        # already recorded in `models`, and only its configuration arguments
-        # (n_estimators=..., C=...) are tunable. Drop a construction call whose
-        # callee names a detected model (e.g. `model = LogisticRegression()`).
-        if c["resolution"] == "call" and c.get("callee") \
-                and c["callee"].split("(")[0].split(".")[-1] in model_names:
-            continue
-        # One value field: the resolved literal, else the source expression.
-        # `resolution` says which; value_repr only duplicated the literal.
-        value = c["value"] if c["resolution"] == "literal" else c["value_repr"]
-        out.append({
-            "name": c["name"],
-            "role": lab["role"],
-            "resolution": c["resolution"],
-            "value": value,
-            "lineno": c["lineno"],
-        })
-    return out
 
 
 def run(input_path: Path, quiet: bool = False, decompose: bool = False):
@@ -102,14 +70,17 @@ def run(input_path: Path, quiet: bool = False, decompose: bool = False):
 
     if result["is_ml_training_workflow"]:
         try:
-            result["hyperparameters"] = extract_hyperparameters(
-                source, result["models"], quiet=quiet)
+            result["hyperparameters"] = hyperparameters.extract(
+                source, stages, result["models"], quiet=quiet)
         except Exception as exc:
             print(f"{input_path.name}: hyperparameter extraction skipped — {exc}")
             result["hyperparameters"] = []
-        # metrics are deterministic (catalog, no LLM) — the "outputs" half
+        # metrics are LLM-first too (the "outputs" half) — identify over the
+        # model_evaluation lines, then anchor/validate deterministically.
         try:
-            result["metrics"] = extract_metrics(source, ml_problem=result["ml_problem"])
+            result["metrics"] = metrics.extract(
+                source, stages, ml_problem=result["ml_problem"],
+                models=result["models"], quiet=quiet)
         except Exception as exc:
             print(f"{input_path.name}: metric extraction skipped — {exc}")
             result["metrics"] = []

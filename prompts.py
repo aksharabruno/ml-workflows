@@ -167,138 +167,176 @@ Return ONLY a JSON object, no markdown, no explanation:
 
 #-------------------------------------- HYPERPARAMETER PROMPT --------------------------------------#
 
-# Canonical hyperparameter roles the labeller maps to. Not exhaustive — the model
-# may return another snake_case role when none fit — but it fixes the common names
-# so the same concept spelled differently ("rate_of_learning", "lr", "alpha")
-# collapses to one role.
-HYPERPARAM_ROLES = [
-    "learning_rate", "epochs", "batch_size", "optimizer", "loss_function",
-    "weight_decay", "momentum", "dropout_rate",
-    "num_layers", "hidden_size", "activation", "scheduler", "gradient_clip",
-    "regularization_strength", "image_size", "random_seed", "n_estimators",
-    "max_depth", "k_neighbors", "kernel", "C", "gamma", "train_val_split",
-]
+def build_hyperparam_prompt(model_gen_block: str, models=None) -> str:
+    """LLM-first identification over the model_generation lines.
 
+    The model READS the model_generation source (with real line numbers) and
+    returns which arguments are training hyperparameters -- each with the model it
+    configures, the line its value lives on, and HOW the value is expressed. It
+    does NOT filter a pre-made candidate list, and the deterministic resolver --
+    not the model -- owns every value (design section 4, 5). `value_seen` is a
+    courtesy cross-check only; code re-reads the real literal from the AST.
 
-# Hyperparameter catalog for classical classification/regression models. Maps a
-# model class (named as it appears in code) to its sweepable hyperparameters —
-# plumbing (random_state, n_jobs, verbose) is deliberately omitted. Used only to
-# ENRICH the prompt when the stage result reports one of these models; a miss
-# (keras, custom nn.Module, BERT, …) contributes nothing and the general prompt
-# applies. Scope: classification + regression for now; extend later.
-MODEL_HYPERPARAMETERS = {
-    # classification
-    "LogisticRegression": ["C", "penalty", "solver", "max_iter", "l1_ratio", "class_weight", "tol", "verbose", "n_jobs"],
-    "RandomForestClassifier": ["n_estimators", "max_depth", "min_samples_split", "min_samples_leaf", "max_features", "criterion", "class_weight"],
-    "XGBClassifier": ["n_estimators", "max_depth", "learning_rate", "subsample", "colsample_bytree", "min_child_weight", "gamma", "reg_alpha", "reg_lambda"],
-    "HistGradientBoostingClassifier": ["learning_rate", "max_iter", "max_depth", "max_leaf_nodes", "min_samples_leaf", "l2_regularization"],
-    "CatBoostClassifier": ["iterations", "depth", "learning_rate", "l2_leaf_reg", "border_count"],
-    "LinearSVC": ["C", "penalty", "loss", "max_iter"],
-
-    # regression
-    "LinearRegression": ["fit_intercept"],   
-    "Lasso": ["alpha", "max_iter", "selection", "tol"],
-    "RandomForestRegressor": ["n_estimators", "max_depth", "min_samples_split", "min_samples_leaf", "max_features"],
-    "XGBRegressor": ["n_estimators", "max_depth", "learning_rate", "subsample", "colsample_bytree", "reg_alpha", "reg_lambda"],
-    "HistGradientBoostingRegressor": ["learning_rate", "max_iter", "max_depth", "max_leaf_nodes", "min_samples_leaf", "l2_regularization"],
-    
-    # gradient boosting serving either task (same knobs)
-    "LGBMClassifier": ["n_estimators", "num_leaves", "max_depth", "learning_rate", "subsample", "colsample_bytree", "reg_alpha", "reg_lambda", "min_child_samples"],
-    "LGBMRegressor": ["n_estimators", "num_leaves", "max_depth", "learning_rate", "subsample", "colsample_bytree", "reg_alpha", "reg_lambda", "min_child_samples"],
-    "LGBMModel": ["n_estimators", "num_leaves", "max_depth", "learning_rate", "subsample", "colsample_bytree", "reg_alpha", "reg_lambda", "min_child_samples"],
-}
-
-
-def _catalog_section(models) -> str: #???
-    """Render the 'known hyperparameters' prompt block for whichever detected
-    models hit the catalog. Returns '' when none do (keras/custom/etc.)."""
-    hits = {m: MODEL_HYPERPARAMETERS[m] for m in (models or []) if m in MODEL_HYPERPARAMETERS}
-    if not hits:
-        return ""
-    lines = ["## Known hyperparameters for the model(s) this script trains",
-             "(common library models — prefer these names when a candidate matches one;",
-             "their ABSENCE here does not make a candidate 'not a hyperparameter')"]
-    for model, params in hits.items():
-        lines.append(f"- {model}: {', '.join(params)}")
-    return "\n".join(lines) + "\n\n"
-
-
-def _format_candidate(c: dict) -> str:
-    """One candidate as a compact, context-bearing line for the labeller."""
-    if c["resolution"] == "literal":
-        val = f"value={c['value']!r}"
-    elif c["resolution"] == "attribute":
-        val = f"value=<from {c['value_repr']}>"   # e.g. Config.LEARNING_RATE (number not in scope)
-    elif c["resolution"] == "reference":
-        val = f"value=<refers to {c['value_repr']}>"
-    elif c["resolution"] == "call":
-        val = f"constructs={c['value_repr']}"
-    else:
-        val = f"expr={c['value_repr']}"
-    used = f"  used_in={c['callee']}" if c.get("callee") else ""
-    return (f'#{c["id"]}  name="{c["name"]}"  {val}{used}\n'
-            f'      code (line {c["lineno"]}): {c["source_line"]}')
-
-
-def build_hyperparam_prompt(candidates, models=None) -> str:
-    """Prompt the model to label AST-extracted candidates by MEANING only.
-
-    The model receives candidates whose exact values were already fixed by the
-    AST. It returns labels keyed by candidate id and NEVER emits or edits a
-    value — same geometry-vs-meaning split as the stage labeller.
-
-    `models` (the stage result's detected models) enriches the prompt with the
-    known hyperparameters of any catalogued classical model; unknown/custom
-    models add nothing and the general instructions apply.
+    We deliberately do NOT inject a hand-curated per-model knob catalog: the model
+    reads real code and already knows the sklearn/XGBoost/LightGBM/CatBoost APIs,
+    and positional args are named deterministically by inspect.signature in the
+    resolver. GT precision/recall decides whether any sourced hint is ever needed.
     """
-    listing = "\n\n".join(_format_candidate(c) for c in candidates)
-    ids = [str(c["id"]) for c in candidates]
-    roles = ", ".join(f'"{r}"' for r in HYPERPARAM_ROLES)
-    catalog = _catalog_section(models)
+    model_list = ", ".join(models) if models else "(see the code)"
 
     return f"""
-You are a hyperparameter classifier for ML training scripts. A parser has already
-extracted the candidates below from one script, each with its EXACT value attached.
-Your ONLY job is to decide, for each candidate, whether it is a hyperparameter and
-what its canonical role is. You must NOT output, guess, or change any value — the
-values are already known. Return only labels, keyed by candidate id.
+You are a hyperparameter extractor for classical-ML training scripts
+(scikit-learn, XGBoost, LightGBM, CatBoost). Below are ONLY the lines our pipeline
+labeled `model_generation`, each prefixed with its real source line number. Read
+them with full understanding of the library APIs and report every TRAINING
+HYPERPARAMETER the author set.
 
-## What IS a hyperparameter
+## What IS a training hyperparameter
 A value the author CHOSE (not learned from data, not dictated by the data's shape)
-that controls the model's structure or the training process, and that one would
-plausibly tune or sweep in an experiment. Examples: learning rate, number of epochs,
-batch size, the choice of optimizer/loss, weight decay, dropout,
-regularization strength, image size, number of estimators, tree depth.
+that controls the model's structure or the training process and that one would
+plausibly tune: e.g. n_estimators, max_depth, learning_rate, C, alpha, kernel,
+penalty, solver, subsample, num_leaves, regularization strength, etc.
 
-## What is NOT a hyperparameter (label these is_hyperparameter=false, role="none")
-- Values DICTATED BY THE DATA, not chosen: input/output dimensions fixed by the
-  problem (`input_dim=1`), counts derived from the dataset (`num_classes=len(dataset.classes)`).
-- Plumbing/config: file paths, save/checkpoint paths, device selection, dtypes.
-- Incidental constants: logging cadence, progress-bar colours, array axes
-  (`dim=1` in argmax), loop counters and state initialisers (`best_acc=0.0`,
-  `start_epoch=0`), reproducibility flags like `weights_only`.
-- Objects that merely wrap/compute data (a tensor wrapper, a reshape).
-- The model/estimator object itself (`model = LogisticRegression()`,
-  `clf = RandomForestClassifier(...)`) — it is recorded separately as the model,
-  not a hyperparameter. Its CONFIGURATION ARGUMENTS (`n_estimators=100`, `C=0.5`)
-  are separate candidates and those ARE hyperparameters when the author chose them.
-Judge by MEANING and the surrounding code, not by the name alone — a learning rate
-called `rate_of_learning` or `alpha` is still a hyperparameter.
+## What is NOT (do NOT report these)
+- The model/estimator object itself (`XGBClassifier(...)` as a whole) -- only its
+  configuration arguments are hyperparameters.
+- Task-declaration arguments whose VALUE changes which ML problem the model solves,
+  not how well it solves it. The canonical case is `objective` (LightGBM alias:
+  `application`): `XGBClassifier(objective="binary:logistic")` is a classifier but
+  `objective="reg:squarederror"` is a regressor, and `LGBMModel(objective="regression")`
+  vs `"binary"` is a different task entirely. Changing one of these redefines the
+  script's ml_problem, so it is a task declaration, not a hyperparameter one would
+  tune within a fixed problem. Exclude it. (This does NOT apply to categorical knobs
+  that keep the task the same, e.g. `solver="lbfgs"`, `criterion="gini"`,
+  `loss="hinge"` -- those stay classification/regression and are ordinary knobs.)
+- Reproducibility seeds: `random_state`, `seed`, `random_seed`.
+- Plumbing: `n_jobs`, `verbose`, `verbosity`, `silent`, file/checkpoint paths,
+  device, dtype, logging cadence.
+- Values dictated by the data: counts/dimensions derived from the dataset.
+- Data-split / preprocessing knobs (`test_size`, `train_size`) -- out of scope.
+- Metrics, scores, predictions.
 
-## Canonical roles (reuse one of these when it fits; otherwise a short snake_case role)
-{roles}
-Use role "none" when is_hyperparameter is false.
+## How to report the location of each value (this drives a deterministic resolver)
+For each hyperparameter, give its `lineno` = the line the VALUE lives on, and
+`passed_as`:
+- "keyword"    -- a keyword argument, e.g. `XGBClassifier(n_estimators=100)`.
+                 Also use "keyword" for a value inside a params DICT that is later
+                 unpacked (`params = {{"n_estimators":100}}; XGBClassifier(**params)`)
+                 -- point `lineno` at the DICT line where the key sits.
+- "positional" -- a positional constructor arg, e.g. `Lasso(0.01)`. INFER the
+                 parameter name from the library signature (slot 0 of Lasso is
+                 `alpha`); the resolver will confirm it.
+- "reference"  -- the value is another variable, e.g. `fit(learning_rate=lr)`.
+                 Put that variable name in `ref` (`"lr"`).
+- "attribute"  -- the value is an attribute/config lookup, e.g.
+                 `C=CONFIG.reg_C`. Put the expression in `ref` (`"CONFIG.reg_C"`).
+`value_seen` = the literal value if it is visibly a literal, else null. This is
+only a cross-check -- never guess or compute it.
 
-{catalog}## Candidates (values already fixed by the parser — do not alter them):
-{listing}
+Models this script trains: {model_list}
+
+## The model_generation lines:
+{model_gen_block}
 
 ## Output
-Return ONLY a JSON object, no markdown, no commentary, keyed by candidate id:
+Return ONLY a JSON object, no markdown, no commentary:
 {{
-  "labels": {{
-    "{ids[0] if ids else '0'}": {{ "is_hyperparameter": true, "role": "learning_rate" }},
-    ...
-  }}
+  "hyperparameters": [
+    {{"name":"n_estimators","model":"XGBClassifier","lineno":160,"passed_as":"keyword","value_seen":100}},
+    {{"name":"alpha","model":"Lasso","lineno":89,"passed_as":"positional","value_seen":0.01}},
+    {{"name":"C","model":"LogisticRegression","lineno":20,"passed_as":"reference","ref":"reg_c","value_seen":null}}
+  ]
 }}
-Include every candidate id: {", ".join(ids)}
+If the script sets no training hyperparameters, return {{"hyperparameters": []}}.
+"""
+
+
+
+
+#-------------------------------------- METRIC PROMPT --------------------------------------#
+
+def build_metric_prompt(model_eval_block: str, ml_problem=None, models=None) -> str:
+    """LLM-first identification over the model_evaluation lines.
+
+    Identifying a reported metric is a MEANING problem: the set of metric
+    functions is open-ended, method semantics (`.score`/`.evaluate`/`.compute`)
+    depend on the library, custom wrappers hide the real call behind indirection,
+    derived metrics (`rmse = sqrt(mse)`) are a judgment, and hand-written formulas
+    can't be recognised from variable names. So the model READS the eval source
+    (with real line numbers) and reports every reported metric in ANY form, mapping
+    each to the closed ExtremeXP semanticType enum. Deterministic code only anchors
+    each claim to a real line and validates the enum (metrics module).
+    """
+    problem = ml_problem or "(see the code)"
+    model_list = ", ".join(models) if models else "(see the code)"
+
+    return f"""
+You are a metric extractor for ML training scripts. Below are ONLY the lines our
+pipeline labeled `model_evaluation`, each prefixed with its real source line
+number. Read them with full understanding of the libraries and report every
+EVALUATION METRIC the script computes on the trained model.
+
+## What IS a reported metric
+A quantity computed to ASSESS the trained model's quality on data. Report it no
+matter how it is expressed:
+- a named metric call: `accuracy_score(...)`, `f1_score(...)`, `roc_auc_score(...)`
+- a method: `model.score(...)`, `model.evaluate(...)`, a HuggingFace `metric.compute(...)`
+- a value produced inside a CUSTOM WRAPPER the author wrote (e.g.
+  `m = evaluate_model(model, X_test, y_test)`) — report the metric(s) it yields
+- a DERIVED metric: `rmse = mean_squared_error(...) ** 0.5` is its OWN metric
+  (RMSE), separate from the MSE inside it
+- a HAND-WRITTEN formula: `prec = tp / (tp + fp)` is precision even with no library call
+- training wall-clock time measured around `.fit()` (e.g. `t = time.time() - start`)
+  is a metric with semanticType `Model_TrainingTime`
+
+## What is NOT (do NOT report these)
+- Non-scalar reports that have no single value: `confusion_matrix`,
+  `classification_report`, `multilabel_confusion_matrix` (they are diagnostics,
+  not a scalar metric the grammar can bind).
+- Predictions themselves (`.predict(...)`), probabilities, or plots.
+- Loss values monitored DURING training (per-epoch train/val loss inside the
+  loop) — those are training monitoring, not post-training evaluation.
+- Hyperparameters, data, or model objects.
+
+## semanticType — choose EXACTLY one of these 5, or null
+Use null when none fits (this is normal — most regression metrics, AUC, log-loss
+have no ExtremeXP type). Do NOT invent new types.
+- "ML_Accuracy"        accuracy / balanced accuracy / top-k accuracy
+- "ML_Precision"       precision
+- "ML_Recall"          recall / sensitivity
+- "ML_F1Score"         F1
+- "Model_TrainingTime" training wall-clock time
+- null                 anything else (RMSE, MAE, R2, ROC-AUC, log-loss, ...)
+
+## kind
+- "single-value"  a final scalar (the usual case)
+- "series"        a per-epoch / per-fold curve of values
+
+## How to report each metric (this drives a deterministic anchor)
+- `name`       the variable it is bound to (`acc`, `rmse`), else a short label.
+- `metric_fn`  the callee (`accuracy_score`, `evaluate`, `compute`) or, for a
+               hand-written/derived metric, the expression (`tp/(tp+fp)`,
+               `mean_squared_error(...)**0.5`).
+- `semantic_type`  one of the 5 above or null.
+- `kind`       "single-value" or "series".
+- `lineno`     the real line where the metric is COMPUTED. For a metric computed
+               inside an in-file wrapper, point at the computation inside the
+               wrapper; for an imported wrapper you can't see into, point at the
+               call site.
+
+This script's ml_problem: {problem}. Models it trains: {model_list}.
+
+## The model_evaluation lines:
+{model_eval_block}
+
+## Output
+Return ONLY a JSON object, no markdown, no commentary:
+{{
+  "metrics": [
+    {{"name":"acc","metric_fn":"accuracy_score","semantic_type":"ML_Accuracy","kind":"single-value","lineno":172}},
+    {{"name":"rmse","metric_fn":"mean_squared_error(...)**0.5","semantic_type":null,"kind":"single-value","lineno":225}},
+    {{"name":"prec","metric_fn":"tp/(tp+fp)","semantic_type":"ML_Precision","kind":"single-value","lineno":118}}
+  ]
+}}
+If the script computes no evaluation metrics, return {{"metrics": []}}.
 """
