@@ -97,13 +97,13 @@
       },
       {
         "name": "objective",
-        "value": "gbdt",
+        "value": "regression",
         "model": "LGBMModel",
         "type": "str",
         "lineno": 25
       },
       {
-        "name": "num_leves",
+        "name": "num_leaves",
         "value": 31,
         "model": "LGBMModel",
         "type": "int",
@@ -113,21 +113,21 @@
         "name": "learning_rate",
         "value": 0.05,
         "model": "LGBMModel",
-        "type": "int",
+        "type": "float",
         "lineno": 25
       },
       {
         "name": "feature_fraction",
-        "value": 0.05,
+        "value": 0.9,
         "model": "LGBMModel",
-        "type": "int",
+        "type": "float",
         "lineno": 25
       },
       {
         "name": "bagging_fraction",
         "value": 0.8,
         "model": "LGBMModel",
-        "type": "int",
+        "type": "float",
         "lineno": 25
       },
       {
@@ -139,7 +139,7 @@
       },
       {
         "name": "num_boost_round",
-        "value": 12,
+        "value": 20,
         "model": "LGBMModel",
         "type": "int",
         "lineno": 25
@@ -237,8 +237,7 @@
       "37-50": "data_preparation",
       "51-91": "model_generation",
       "92-110": "model_evaluation"
-    },
-    "hyperparameters": []
+    }
   },
   {
     "file_name": "script_t1_09.py",
