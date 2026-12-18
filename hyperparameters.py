@@ -237,6 +237,29 @@ class Resolver:
                             return v
         return None
 
+    def _positional_dict_node(self, name: str, model: str, use_lineno: int) -> Optional[ast.AST]:
+        """A hyperparameter dict passed POSITIONALLY to a train function --
+        `lgb.train(params, ...)`, `xgb.train({...}, ...)` -- rather than unpacked
+        with `**`. Scan the call's positional args for a dict (an inline literal, or
+        a Name resolving to its nearest-preceding dict) that holds `name`, and return
+        that key's value node."""
+        call = self._call_at(use_lineno, model)
+        if call is None:
+            return None
+        for arg in call.args:
+            dict_node = None
+            if isinstance(arg, ast.Dict):
+                dict_node = arg
+            elif isinstance(arg, ast.Name):
+                cand = self._nearest_def(arg.id, call.lineno)
+                if isinstance(cand, ast.Dict):
+                    dict_node = cand
+            if dict_node is not None:
+                for k, v in zip(dict_node.keys, dict_node.values):
+                    if isinstance(k, ast.Constant) and k.value == name:
+                        return v
+        return None
+
     # ---- public ------------------------------------------------------------
 
     def resolve_entry(self, entry: dict) -> Optional[dict]:
@@ -258,10 +281,11 @@ class Resolver:
                 idx = names.index(name)
                 if idx < len(call.args):
                     node = call.args[idx]
-        else:  # keyword, incl. **params unpack
+        else:  # keyword, incl. **params unpack and positional-dict train calls
             node = (self._keyword_node(lineno, name)
                     or self._dict_value_node(name, lineno)
-                    or self._unpacked_dict_node(name, model, lineno))
+                    or self._unpacked_dict_node(name, model, lineno)
+                    or self._positional_dict_node(name, model, lineno))
 
         if node is None:
             return {"name": name, "model": model, "lineno": lineno,

@@ -217,12 +217,15 @@ penalty, solver, subsample, num_leaves, regularization strength, etc.
 - Metrics, scores, predictions.
 
 ## How to report the location of each value (this drives a deterministic resolver)
-For each hyperparameter, give its `lineno` = the line the VALUE lives on, and
-`passed_as`:
+For each hyperparameter, give its `lineno` = the line where the model's
+constructor/call STARTS. For a multi-line call, that is the OPENING line (e.g. the
+`LogisticRegression(` line), NOT the line the individual kwarg sits on -- so every
+knob of one call shares the same lineno. `passed_as`:
 - "keyword"    -- a keyword argument, e.g. `XGBClassifier(n_estimators=100)`.
                  Also use "keyword" for a value inside a params DICT that is later
                  unpacked (`params = {{"n_estimators":100}}; XGBClassifier(**params)`)
-                 -- point `lineno` at the DICT line where the key sits.
+                 -- point `lineno` at the `XGBClassifier(**params)` CALL line (the
+                 resolver walks back to the dict to read the value).
 - "positional" -- a positional constructor arg, e.g. `Lasso(0.01)`. INFER the
                  parameter name from the library signature (slot 0 of Lasso is
                  `alpha`); the resolver will confirm it.
@@ -273,40 +276,48 @@ def build_metric_prompt(model_eval_block: str, ml_problem=None, models=None) -> 
     return f"""
 You are a metric extractor for ML training scripts. Below are ONLY the lines our
 pipeline labeled `model_evaluation`, each prefixed with its real source line
-number. Read them with full understanding of the libraries and report every
-EVALUATION METRIC the script computes on the trained model.
+number. This extractor feeds ExtremeXP, which understands ONLY 5 metric types, so
+report every evaluation metric the script computes **that maps to one of those 5
+types** — and SKIP the rest.
 
-## What IS a reported metric
-A quantity computed to ASSESS the trained model's quality on data. Report it no
-matter how it is expressed:
-- a named metric call: `accuracy_score(...)`, `f1_score(...)`, `roc_auc_score(...)`
-- a method: `model.score(...)`, `model.evaluate(...)`, a HuggingFace `metric.compute(...)`
+## What IS an in-scope metric
+A quantity computed to ASSESS the trained model's quality on data AND that is one of
+the 5 ExtremeXP types below. Recognise it no matter how it is expressed:
+- a named metric call: `accuracy_score(...)`, `f1_score(...)`, `precision_score(...)`,
+  `recall_score(...)`
+- a method whose result is one of the 5 types: `model.score(...)`,
+  `model.evaluate(...)`, a HuggingFace `metric.compute(...)`
 - a value produced inside a CUSTOM WRAPPER the author wrote (e.g.
-  `m = evaluate_model(model, X_test, y_test)`) — report the metric(s) it yields
-- a DERIVED metric: `rmse = mean_squared_error(...) ** 0.5` is its OWN metric
-  (RMSE), separate from the MSE inside it
-- a HAND-WRITTEN formula: `prec = tp / (tp + fp)` is precision even with no library call
+  `m = evaluate_model(model, X_test, y_test)`) — report the typed metric(s) it yields
+- a HAND-WRITTEN formula: `prec = tp / (tp + fp)` is precision, `correct / total` is
+  accuracy — in scope even with no library call (recognising these is why this is a
+  model, not a lookup table)
 - training wall-clock time measured around `.fit()` (e.g. `t = time.time() - start`)
-  is a metric with semanticType `Model_TrainingTime`
+  → `Model_TrainingTime`
 
 ## What is NOT (do NOT report these)
+- **Metrics with no ExtremeXP type: RMSE, MSE, MAE, R2, ROC-AUC, log-loss, MAPE, and
+  anything else outside the 5 types below.** They may be genuine metrics, but
+  ExtremeXP cannot bind them, so they are OUT OF SCOPE here — do not report them,
+  even a derived `mean_squared_error(...) ** 0.5` (RMSE).
 - Non-scalar reports that have no single value: `confusion_matrix`,
-  `classification_report`, `multilabel_confusion_matrix` (they are diagnostics,
-  not a scalar metric the grammar can bind).
+  `classification_report`, `multilabel_confusion_matrix` (diagnostics, not a scalar
+  the grammar can bind). A typed metric (e.g. F1) that appears ONLY inside such a
+  bundle is not separately reported.
 - Predictions themselves (`.predict(...)`), probabilities, or plots.
 - Loss values monitored DURING training (per-epoch train/val loss inside the
   loop) — those are training monitoring, not post-training evaluation.
+- Config settings named like a metric (`eval_metric=`, a LightGBM `"metric":{{...}}`).
 - Hyperparameters, data, or model objects.
 
-## semanticType — choose EXACTLY one of these 5, or null
-Use null when none fits (this is normal — most regression metrics, AUC, log-loss
-have no ExtremeXP type). Do NOT invent new types.
+## semanticType — choose EXACTLY one of these 5 (there is no "null"/other)
+If a computed quantity fits none of these, it is OUT OF SCOPE — do not report it.
+Do NOT invent new types.
 - "ML_Accuracy"        accuracy / balanced accuracy / top-k accuracy
 - "ML_Precision"       precision
 - "ML_Recall"          recall / sensitivity
 - "ML_F1Score"         F1
 - "Model_TrainingTime" training wall-clock time
-- null                 anything else (RMSE, MAE, R2, ROC-AUC, log-loss, ...)
 
 ## kind
 - "single-value"  a final scalar (the usual case)
@@ -315,9 +326,9 @@ have no ExtremeXP type). Do NOT invent new types.
 ## How to report each metric (this drives a deterministic anchor)
 - `name`       the variable it is bound to (`acc`, `rmse`), else a short label.
 - `metric_fn`  the callee (`accuracy_score`, `evaluate`, `compute`) or, for a
-               hand-written/derived metric, the expression (`tp/(tp+fp)`,
-               `mean_squared_error(...)**0.5`).
-- `semantic_type`  one of the 5 above or null.
+               hand-written metric, the expression (`tp/(tp+fp)`, `correct/total`).
+- `semantic_type`  EXACTLY one of the 5 above (never null — untyped metrics are not
+               reported at all).
 - `kind`       "single-value" or "series".
 - `lineno`     the real line where the metric is COMPUTED. For a metric computed
                inside an in-file wrapper, point at the computation inside the
@@ -334,9 +345,8 @@ Return ONLY a JSON object, no markdown, no commentary:
 {{
   "metrics": [
     {{"name":"acc","metric_fn":"accuracy_score","semantic_type":"ML_Accuracy","kind":"single-value","lineno":172}},
-    {{"name":"rmse","metric_fn":"mean_squared_error(...)**0.5","semantic_type":null,"kind":"single-value","lineno":225}},
     {{"name":"prec","metric_fn":"tp/(tp+fp)","semantic_type":"ML_Precision","kind":"single-value","lineno":118}}
   ]
 }}
-If the script computes no evaluation metrics, return {{"metrics": []}}.
+If the script computes no in-scope (typed) evaluation metrics, return {{"metrics": []}}.
 """
