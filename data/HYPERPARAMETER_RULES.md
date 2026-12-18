@@ -132,6 +132,22 @@ Value resolution (`resolution` field):
   actually-varied choice reducible to string labels in an `enum` (§3.1 #3).
   A single unvaried call is model/implementation identity, not a param.
 
+**Line numbers (`lineno`) — anchor on the call's START. [DECIDED]** A knob's
+`lineno` is the line where its model's constructor/call *begins*, not the line the
+individual value sits on. For a multi-line call, every knob shares the opening
+line:
+```
+48: log_model = LogisticRegression(      ← max_iter AND solver both get lineno 48
+49:     max_iter=5000,
+50:     solver="lbfgs",
+51: )
+```
+For a `**params` unpack, anchor on the `Model(**params)` call line (not the dict).
+Rationale: `lineno` is a human/trace label, not a resolution input — the resolver
+locates the value by finding the call that *spans* the line and reading the AST, so
+any line in the call's range resolves identically; the start line groups a call's
+knobs under one anchor and matches how the GT is hand-labeled.
+
 ---
 
 ## 5. Worked examples (from the corpus)
