@@ -24,6 +24,15 @@
         "type": "int",
         "lineno": 22
       }
+    ],
+    "metrics": [
+      {
+        "name": "acc",
+        "metric_fn": "accuracy_score",
+        "semantic_type": "ML_Accuracy",
+        "kind": "single-value",
+        "lineno": 26
+      }
     ]
   },
   {
@@ -62,15 +71,9 @@
         "model": "XGBClassifier",
         "type": "int",
         "lineno": 8
-      },
-      {
-        "name": "objective",
-        "value": "binary:logistic",
-        "model": "XGBClassifier",
-        "type": "str",
-        "lineno": 8
       }
-    ]
+    ],
+    "metrics": []
   },
   {
     "file_name": "script_t1_03.py",
@@ -91,13 +94,6 @@
       {
         "name": "boosting_type",
         "value": "gbdt",
-        "model": "LGBMModel",
-        "type": "str",
-        "lineno": 25
-      },
-      {
-        "name": "objective",
-        "value": "regression",
         "model": "LGBMModel",
         "type": "str",
         "lineno": 25
@@ -144,7 +140,8 @@
         "type": "int",
         "lineno": 25
       }
-    ]
+    ],
+    "metrics": []
   },
   {
     "file_name": "script_t1_04.py",
@@ -179,7 +176,8 @@
       "22-24": "model_generation",
       "25-28": "model_evaluation"
     },
-    "hyperparameters": []
+    "hyperparameters": [],
+    "metrics": []
   },
   {
     "file_name": "script_t1_06.py",
@@ -201,7 +199,8 @@
       "27-33": "data_preparation",
       "34-38": "model_evaluation"
     },
-    "hyperparameters": []
+    "hyperparameters": [],
+    "metrics": []
   },
   {
     "file_name": "script_t1_07.py",
@@ -219,7 +218,17 @@
       "24-28": "data_preparation",
       "29-32": "model_generation",
       "33-42": "model_evaluation"
-    }
+    },
+    "hyperparameters": [],
+    "metrics": [
+      {
+        "name": "accuracy",
+        "metric_fn": "accuracy_score",
+        "semantic_type": "ML_Accuracy",
+        "kind": "single-value",
+        "lineno": 35
+      }
+    ]
   },
   {
     "file_name": "script_t1_08.py",
@@ -271,6 +280,15 @@
         "type": "str",
         "lineno": 48
       }
+    ],
+    "metrics": [
+      {
+        "name": null,
+        "metric_fn": "accuracy_score",
+        "semantic_type": "ML_Accuracy",
+        "kind": "single-value",
+        "lineno": 59
+      }
     ]
   },
   {
@@ -295,6 +313,29 @@
         "model": "LogisticRegression",
         "type": "int",
         "lineno": 88
+      }
+    ],
+    "metrics": [
+      {
+        "name": "accuracy",
+        "metric_fn": "accuracy_score",
+        "semantic_type": "ML_Accuracy",
+        "kind": "single-value",
+        "lineno": 104
+      },
+      {
+        "name": "precision",
+        "metric_fn": "precision_score",
+        "semantic_type": "ML_Precision",
+        "kind": "single-value",
+        "lineno": 114
+      },
+      {
+        "name": "recall",
+        "metric_fn": "recall_score",
+        "semantic_type": "ML_Recall",
+        "kind": "single-value",
+        "lineno": 124
       }
     ]
   },
